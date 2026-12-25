@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SkipShield" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper_bg</item>
+    </style>
+    <color name="paper_bg">#F6F3EC</color>
+</resources>

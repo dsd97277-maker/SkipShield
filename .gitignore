@@ -1,0 +1,13 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+# Note: release.jks is a demo/test signing keystore intentionally kept for GitHub Actions CI.
+# Replace it with GitHub Secrets before distributing a production app.
