@@ -6,20 +6,99 @@ import android.content.pm.PackageManager
 import android.view.inputmethod.InputMethodManager
 
 /**
- * Centralized matching keywords, whitelist, and blacklist rules for 防跳护盾.
+ * Centralized high-speed matching rules for splash-ad skipping, ad-SDK resource IDs,
+ * anti-jump whitelist/blacklist, and redirect confirmation dialogs.
  */
 object ShieldRules {
-    const val MAX_SKIP_TEXT_LENGTH = 8
+    const val MAX_SKIP_TEXT_LENGTH = 10
+    const val MAX_CANCEL_TEXT_LENGTH = 5
 
-    // Splash-ad skip keywords (matched only when trimmed text length <= 8)
-    val SKIP_KEYWORDS = listOf(
+    // Fast native binder search queries (case-insensitive substring match via Android API)
+    val FAST_TEXT_QUERIES = arrayOf("跳过", "关闭广告", "skip", "Skip")
+
+    // Exact / strong skip phrases safe even inside super-apps (WeChat / Alipay mini-programs)
+    private val STRONG_SKIP_PHRASES = arrayOf(
         "跳过广告",
         "关闭广告",
-        "跳过"
+        "点击跳过",
+        "立即跳过",
+        "跳过开屏",
+        "skip ad",
+        "close ad",
+        "skipad"
+    )
+
+    // General skip keywords matched in all regular apps (trimmed length <= MAX_SKIP_TEXT_LENGTH)
+    private val SKIP_KEYWORDS = arrayOf(
+        "跳过",
+        "关闭广告",
+        "skip ad",
+        "close ad",
+        "skip"
+    )
+
+    // Excludes obviously non-ad phrases containing "跳过" / "skip" in normal app UX
+    private val SKIP_FALSE_POSITIVE_PHRASES = arrayOf(
+        "跳过此步",
+        "跳过引导",
+        "跳过绑定",
+        "跳过登录",
+        "跳过验证",
+        "跳过更新",
+        "跳过片头",
+        "跳过片尾",
+        "跳过本章",
+        "跳过设置",
+        "跳过当前"
+    )
+
+    // Regex matching countdown tokens paired with "跳过" or "skip" (e.g. "3s跳过", "跳过 5", "5秒跳过", "Skip 3s")
+    private val COUNTDOWN_SKIP_REGEX = Regex("(?i)(\\d\\s*(s|秒|后)?\\s*(跳过|skip)|(跳过|skip)\\s*[|·:：(\\[（]?\\s*\\d)")
+
+    // Whitespace normalizer precompiled once
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
+    // Well-known splash/ad skip viewIdResourceName substrings (CSJ/GDT/KS/Baidu/SigMob/TopOn/common apps)
+    private val AD_SKIP_VIEW_ID_PATTERNS = arrayOf(
+        "tt_splash_skip",
+        "ksad_splash_skip",
+        "ksad_splash_circle",
+        "splash_skip",
+        "splash_ad_skip",
+        "ad_skip",
+        "skip_ad",
+        "btn_skip",
+        "tv_skip",
+        "iv_skip",
+        "fl_skip",
+        "ll_skip",
+        "rl_skip",
+        "skip_btn",
+        "skip_view",
+        "skip_text",
+        "skip_tv",
+        "skip_layout",
+        "skip_container",
+        "jump_ad",
+        "ad_jump",
+        "countdown_skip",
+        "count_down_skip",
+        "splash_close",
+        "ad_close",
+        "close_ad",
+        "splash_count",
+        "ad_countdown",
+        "mimo_splash_skip",
+        "bd_splash_skip",
+        "gdt_splash_skip",
+        "sigmob_skip",
+        "anythink_myoffer_splash_skip",
+        "beizi_skip",
+        "jad_skip"
     )
 
     // Phrases indicating a third-party app redirect confirmation dialog
-    val REDIRECT_DIALOG_PHRASES = listOf(
+    private val REDIRECT_DIALOG_PHRASES = arrayOf(
         "即将打开",
         "即将跳转",
         "打开第三方",
@@ -38,14 +117,27 @@ object ShieldRules {
     )
 
     // Buttons used to reject or dismiss a third-party app redirect dialog
-    val CANCEL_BUTTON_KEYWORDS = listOf(
+    private val CANCEL_BUTTON_KEYWORDS = arrayOf(
         "取消",
         "拒绝",
         "不允许"
     )
 
-    // Normal usage whitelist (never considered a suspicious jump source or skipped unexpectedly)
-    private val STATIC_WHITELIST = setOf(
+    // Super-apps kept in the anti-jump whitelist, where splash-skipping uses stricter confidence
+    // (mini-program ads still get skipped without touching chat bubbles containing "跳过").
+    val STRICT_SKIP_PACKAGES = setOf(
+        "com.tencent.mm",
+        "com.eg.android.AlipayGphone"
+    )
+
+    // Core system apps never scanned for splash ads
+    private val STATIC_SYSTEM_SKIP_EXCLUDE = setOf(
+        "com.android.settings",
+        "com.android.systemui"
+    )
+
+    // Normal usage whitelist for anti-jump tracking
+    private val STATIC_ANTI_JUMP_WHITELIST = setOf(
         "com.android.settings",
         "com.tencent.mm",
         "com.eg.android.AlipayGphone",
@@ -129,39 +221,98 @@ object ShieldRules {
         }
     }
 
-    fun buildWhitelist(context: Context, launcherPackages: Set<String>): Set<String> {
-        return STATIC_WHITELIST + launcherPackages + context.packageName
+    fun buildAntiJumpWhitelist(context: Context, launcherPackages: Set<String>): Set<String> {
+        return STATIC_ANTI_JUMP_WHITELIST + launcherPackages + context.packageName
+    }
+
+    fun buildSkipExcludedPackages(
+        context: Context,
+        launcherPackages: Set<String>,
+        inputMethodPackages: Set<String>
+    ): Set<String> {
+        return STATIC_SYSTEM_SKIP_EXCLUDE + launcherPackages + inputMethodPackages + context.packageName
     }
 
     fun isTransientPackage(packageName: String, inputMethodPackages: Set<String>): Boolean {
         return packageName in TRANSIENT_SYSTEM_PACKAGES || packageName in inputMethodPackages
     }
 
-    fun isSkipCandidateText(raw: CharSequence?): Boolean {
+    /**
+     * Matches splash-ad skip text (Chinese + English + countdown patterns) with fast precompiled regex.
+     * In strict mode (WeChat / Alipay), requires strong ad phrasing or countdown digits.
+     */
+    fun isSkipCandidateText(raw: CharSequence?, strictMode: Boolean = false): Boolean {
         val text = normalizeText(raw) ?: return false
         if (text.length > MAX_SKIP_TEXT_LENGTH) return false
-        return SKIP_KEYWORDS.any { text.contains(it) }
+        val lower = text.lowercase()
+
+        for (blocked in SKIP_FALSE_POSITIVE_PHRASES) {
+            if (lower.contains(blocked)) return false
+        }
+
+        if (strictMode) {
+            for (strong in STRONG_SKIP_PHRASES) {
+                if (lower.contains(strong)) return true
+            }
+            return COUNTDOWN_SKIP_REGEX.containsMatchIn(lower)
+        }
+
+        for (kw in SKIP_KEYWORDS) {
+            if (lower.contains(kw)) return true
+        }
+        return false
+    }
+
+    /**
+     * Matches exact corner-floating "跳过" style text even in strict super-app mode.
+     */
+    fun isCornerSkipText(raw: CharSequence?): Boolean {
+        val text = normalizeText(raw) ?: return false
+        if (text.length > MAX_SKIP_TEXT_LENGTH) return false
+        val lower = text.lowercase()
+        for (blocked in SKIP_FALSE_POSITIVE_PHRASES) {
+            if (lower.contains(blocked)) return false
+        }
+        return lower == "跳过" || lower == "skip" || isSkipCandidateText(raw, strictMode = true)
+    }
+
+    /**
+     * Matches known splash/ad SDK skip button resource IDs (catches icon-only & custom canvas skip views).
+     */
+    fun isSkipResourceId(viewId: String?): Boolean {
+        if (viewId.isNullOrBlank()) return false
+        val idPart = viewId.substringAfter(":id/", viewId).lowercase()
+        for (pattern in AD_SKIP_VIEW_ID_PATTERNS) {
+            if (idPart.contains(pattern)) return true
+        }
+        return false
     }
 
     fun isRedirectDialogText(raw: CharSequence?): Boolean {
         val text = normalizeText(raw) ?: return false
-        return REDIRECT_DIALOG_PHRASES.any { text.contains(it) }
+        for (phrase in REDIRECT_DIALOG_PHRASES) {
+            if (text.contains(phrase)) return true
+        }
+        return false
     }
 
     fun isCancelButtonText(raw: CharSequence?): Boolean {
         val text = normalizeText(raw) ?: return false
-        if (text.length > 4) return false
-        return CANCEL_BUTTON_KEYWORDS.any { text == it || text.contains(it) }
+        if (text.length > MAX_CANCEL_TEXT_LENGTH) return false
+        for (kw in CANCEL_BUTTON_KEYWORDS) {
+            if (text == kw || text.contains(kw)) return true
+        }
+        return false
     }
 
     fun normalizeText(raw: CharSequence?): String? {
         if (raw.isNullOrBlank()) return null
-        val normalized = raw.toString()
-            .replace('\n', ' ')
-            .replace('\r', ' ')
-            .replace('\t', ' ')
-            .replace(Regex("\\s+"), " ")
-            .trim()
+        val s = raw.toString()
+        if (s.length > 64) {
+            // Fast path: long prose cannot match skip/cancel buttons; still allow redirect dialog check
+            return s.trim().ifEmpty { null }
+        }
+        val normalized = WHITESPACE_REGEX.replace(s, " ").trim()
         return normalized.ifEmpty { null }
     }
 }

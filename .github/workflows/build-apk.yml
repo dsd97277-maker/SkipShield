@@ -58,12 +58,14 @@ jobs:
         id: release_meta
         if: github.event_name == 'push'
         run: |
+          APP_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1)
+          APP_VERSION=${APP_VERSION:-1.0.0}
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "tag_name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "release_name=防跳护盾 ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            echo "tag_name=v1.0.0-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-            echo "release_name=防跳护盾 Release Build ${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "tag_name=v${APP_VERSION}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+            echo "release_name=防跳护盾 v${APP_VERSION} (Build ${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish APK to GitHub Releases

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -25,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fangtiao.shield.data.ShieldPrefs
 import com.fangtiao.shield.service.ShieldAccessibilityService
 import com.fangtiao.shield.ui.ShieldScreen
-import com.fangtiao.shield.ui.theme.FilmPalette
 import com.fangtiao.shield.ui.theme.SkipShieldTheme
 
 class MainActivity : ComponentActivity() {
@@ -34,10 +34,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         ShieldPrefs.ensureLoaded(this)
 
-        val barColor = FilmPalette.PaperBg.toArgb()
+        val transparent = Color.Transparent.toArgb()
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(barColor, barColor),
-            navigationBarStyle = SystemBarStyle.light(barColor, barColor)
+            statusBarStyle = SystemBarStyle.light(transparent, transparent),
+            navigationBarStyle = SystemBarStyle.light(transparent, transparent)
         )
 
         setContent {

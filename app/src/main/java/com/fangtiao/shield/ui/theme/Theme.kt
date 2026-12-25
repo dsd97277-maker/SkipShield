@@ -5,46 +5,65 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-object FilmPalette {
-    val PaperBg = Color(0xFFF6F3EC)
-    val CardSurface = Color(0xFFFFFDFA)
-    val SoftTonal = Color(0xFFEFEAE0)
-    val Hairline = Color(0xFFE3DCD0)
+/**
+ * Luminous pearl-opal Liquid Glass palette inspired by modern spatial glass interfaces.
+ */
+object GlassPalette {
+    // Atmospheric background base
+    val CanvasTop = Color(0xFFECF2F9)
+    val CanvasMid = Color(0xFFF3F6FB)
+    val CanvasBottom = Color(0xFFEAF0F7)
 
-    val Ink = Color(0xFF262420)
-    val InkSecondary = Color(0xFF6F695F)
-    val InkMuted = Color(0xFF9A9386)
+    // Drifting ambient refractive orbs (active protection state: glacial aqua / emerald / sapphire)
+    val OrbAqua = Color(0xFF7FD9D2)
+    val OrbEmerald = Color(0xFF69CFAF)
+    val OrbSky = Color(0xFF8CBDF8)
+    val OrbLavender = Color(0xFFCBBBF7)
+    val OrbPearl = Color(0xFFFAE8D4)
 
-    val Sage = Color(0xFF4F6F5B)
-    val SageSoft = Color(0xFFE4ECE6)
-    val SageDark = Color(0xFF3E5948)
+    // Attention orbs (when accessibility service is not yet enabled)
+    val OrbCoral = Color(0xFFF2A58E)
+    val OrbAmber = Color(0xFFF6C69C)
 
-    val Terracotta = Color(0xFFC26B4D)
-    val TerracottaSoft = Color(0xFFF7EBE5)
+    // Crisp typography inks on light glass
+    val Ink = Color(0xFF142030)
+    val InkSecondary = Color(0xFF4B5B70)
+    val InkMuted = Color(0xFF78889D)
+
+    // Semantic accents
+    val AccentActiveStart = Color(0xFF149E8B)
+    val AccentActiveEnd = Color(0xFF2882D8)
+    val AccentActiveText = Color(0xFF0E7C71)
+
+    val AccentIdleStart = Color(0xFFD96D54)
+    val AccentIdleEnd = Color(0xFFCC8548)
+    val AccentIdleText = Color(0xFFBA5139)
+
+    // Glass structural tokens
+    val GlassWhiteHigh = Color(0xFFFFFFFF)
+    val GlassBorderTint = Color(0xFFCDE2FA)
+    val GlassSeamDark = Color(0xFF5D7698)
+    val GlassShadow = Color(0xFF2B4566)
 }
 
-private val LightColors = lightColorScheme(
-    primary = FilmPalette.Sage,
-    onPrimary = Color(0xFFFFFDFA),
-    primaryContainer = FilmPalette.SageSoft,
-    onPrimaryContainer = FilmPalette.SageDark,
-    secondary = FilmPalette.Terracotta,
-    onSecondary = Color(0xFFFFFDFA),
-    secondaryContainer = FilmPalette.TerracottaSoft,
-    onSecondaryContainer = FilmPalette.Terracotta,
-    background = FilmPalette.PaperBg,
-    onBackground = FilmPalette.Ink,
-    surface = FilmPalette.CardSurface,
-    onSurface = FilmPalette.Ink,
-    surfaceVariant = FilmPalette.SoftTonal,
-    onSurfaceVariant = FilmPalette.InkSecondary,
-    outline = FilmPalette.Hairline
+private val LiquidLightColors = lightColorScheme(
+    primary = GlassPalette.AccentActiveStart,
+    onPrimary = Color.White,
+    secondary = GlassPalette.AccentActiveEnd,
+    onSecondary = Color.White,
+    background = GlassPalette.CanvasMid,
+    onBackground = GlassPalette.Ink,
+    surface = Color.White.copy(alpha = 0.65f),
+    onSurface = GlassPalette.Ink,
+    surfaceVariant = Color.White.copy(alpha = 0.45f),
+    onSurfaceVariant = GlassPalette.InkSecondary,
+    outline = Color.White.copy(alpha = 0.72f)
 )
 
 @Composable
 fun SkipShieldTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightColors,
+        colorScheme = LiquidLightColors,
         content = content
     )
 }

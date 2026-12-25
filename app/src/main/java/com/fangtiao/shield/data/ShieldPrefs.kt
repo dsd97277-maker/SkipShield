@@ -21,7 +21,8 @@ data class ShieldState(
 }
 
 /**
- * Lightweight local storage backed by SharedPreferences with automatic daily rollover.
+ * Lightweight local storage backed by SharedPreferences with zero-lock volatile read caches
+ * and automatic daily rollover.
  */
 object ShieldPrefs {
     private const val PREFS_NAME = "fangtiao_shield_prefs"
@@ -38,24 +39,43 @@ object ShieldPrefs {
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var cachedAutoSkip = true
+
+    @Volatile
+    private var cachedAntiJump = true
+
+    @Volatile
+    private var cachedDate: String? = null
+
+    private val dateFormatter = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat {
+            return SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        }
+    }
+
     private fun prefs(context: Context): SharedPreferences {
         return context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     private fun todayString(): String {
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return dateFormatter.get()?.format(Date()) ?: ""
     }
 
     @Synchronized
     fun ensureLoaded(context: Context) {
         val sp = prefs(context)
         rolloverIfNeeded(sp)
-        _state.value = readState(sp)
+        val current = readState(sp)
+        cachedAutoSkip = current.autoSkipEnabled
+        cachedAntiJump = current.antiJumpEnabled
+        _state.value = current
         initialized = true
     }
 
     @Synchronized
     fun setAutoSkipEnabled(context: Context, enabled: Boolean) {
+        cachedAutoSkip = enabled
         val sp = prefs(context)
         sp.edit().putBoolean(KEY_AUTO_SKIP, enabled).apply()
         _state.value = readState(sp)
@@ -63,6 +83,7 @@ object ShieldPrefs {
 
     @Synchronized
     fun setAntiJumpEnabled(context: Context, enabled: Boolean) {
+        cachedAntiJump = enabled
         val sp = prefs(context)
         sp.edit().putBoolean(KEY_ANTI_JUMP, enabled).apply()
         _state.value = readState(sp)
@@ -85,12 +106,12 @@ object ShieldPrefs {
 
     fun isAutoSkipEnabled(context: Context): Boolean {
         if (!initialized) ensureLoaded(context)
-        return prefs(context).getBoolean(KEY_AUTO_SKIP, true)
+        return cachedAutoSkip
     }
 
     fun isAntiJumpEnabled(context: Context): Boolean {
         if (!initialized) ensureLoaded(context)
-        return prefs(context).getBoolean(KEY_ANTI_JUMP, true)
+        return cachedAntiJump
     }
 
     private fun incrementKey(context: Context, key: String) {
@@ -103,6 +124,7 @@ object ShieldPrefs {
 
     private fun rolloverIfNeeded(sp: SharedPreferences) {
         val today = todayString()
+        if (cachedDate == today) return
         val storedDate = sp.getString(KEY_TODAY_DATE, null)
         if (storedDate != today) {
             sp.edit()
@@ -112,6 +134,7 @@ object ShieldPrefs {
                 .putInt(KEY_DIALOG_CANCEL_COUNT, 0)
                 .apply()
         }
+        cachedDate = today
     }
 
     private fun readState(sp: SharedPreferences): ShieldState {
